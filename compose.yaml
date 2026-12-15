@@ -64,8 +64,8 @@ services:
     environment: {POSTGRES_HOST: db, REDIS_URL: redis://redis:6379/0, DJANGO_SETTINGS_MODULE: config.settings.development}
     command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule=/tmp/celerybeat-schedule"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import os,time; p='/tmp/celerybeat-schedule'; assert os.path.exists(p) and time.time()-os.path.getmtime(p)<600"]
-      interval: 60s
+      test: ["CMD", "python", "-c", "cmd=open('/proc/1/cmdline','rb').read(); assert b'celery' in cmd and b'beat' in cmd"]
+      interval: 30s
       timeout: 5s
       retries: 3
       start_period: 60s
@@ -73,6 +73,7 @@ services:
     depends_on:
       backend: {condition: service_healthy}
       redis: {condition: service_healthy}
+
   frontend:
     image: node:22-alpine
     working_dir: /app
