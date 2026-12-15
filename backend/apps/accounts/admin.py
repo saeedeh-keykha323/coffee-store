@@ -2,13 +2,32 @@ from django.contrib import admin
 from django import forms
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm, UserChangeForm
+from django.contrib.auth.forms import UserCreationForm, UserChangeForm, AuthenticationForm
 from django.db import transaction
 from apps.accounts.validators import normalize_iranian_mobile
 from apps.accounts.models import Address, OTPChallenge, RecoveryGrant
 from common.domain_rules import normalize_digits
 
 User = get_user_model()
+
+
+class AdminEmailAuthenticationForm(AuthenticationForm):
+    """Django Admin login form whose visible credential is an email address."""
+
+    def __init__(self, request=None, *args, **kwargs):
+        super().__init__(request, *args, **kwargs)
+        self.fields["username"] = forms.EmailField(
+            label="Email address",
+            max_length=254,
+            widget=forms.EmailInput(attrs={
+                "autofocus": True,
+                "autocomplete": "email",
+            }),
+        )
+
+
+admin.site.login_form = AdminEmailAuthenticationForm
+
 
 class MobileUserCreationForm(UserCreationForm):
     class Meta:
@@ -24,8 +43,27 @@ class MobileUserChangeForm(UserChangeForm):
         fields = "__all__"
 
     def clean_mobile(self):
-        try: return normalize_iranian_mobile(self.cleaned_data["mobile"])
-        except ValueError as exc: raise forms.ValidationError(str(exc)) from exc
+        mobile = self.cleaned_data.get("mobile")
+        is_staff = self.cleaned_data.get("is_staff", bool(self.instance and self.instance.is_staff))
+        if not mobile:
+            if is_staff:
+                return None
+            raise forms.ValidationError("Customer accounts must have a mobile number.")
+        try:
+            return normalize_iranian_mobile(mobile)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean_email(self):
+        email = (self.cleaned_data.get("email") or "").strip().lower()
+        is_staff = self.cleaned_data.get("is_staff", bool(self.instance and self.instance.is_staff))
+        if is_staff:
+            if not email:
+                raise forms.ValidationError("Staff accounts must have an email address.")
+            duplicate = User.objects.filter(email__iexact=email, is_staff=True).exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                raise forms.ValidationError("A staff account with this email already exists.")
+        return email
 
 
 class AddressAdminForm(forms.ModelForm):
@@ -47,10 +85,10 @@ class AddressAdminForm(forms.ModelForm):
 class UserAdmin(BaseUserAdmin):
     form = MobileUserChangeForm
     add_form = MobileUserCreationForm
-    ordering = ("mobile",)
-    list_display = ("mobile", "first_name", "last_name", "is_phone_verified", "is_staff", "is_active")
-    search_fields = ("mobile", "first_name", "last_name")
-    fieldsets = ((None, {"fields": ("mobile", "password")}), ("Personal info", {"fields": ("first_name", "last_name", "email", "public_id", "is_phone_verified")}), ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}), ("Important dates", {"fields": ("last_login", "date_joined")}))
+    ordering = ("email",)
+    list_display = ("email", "mobile", "first_name", "last_name", "is_phone_verified", "is_staff", "is_active")
+    search_fields = ("email", "mobile", "first_name", "last_name")
+    fieldsets = ((None, {"fields": ("email", "mobile", "password")}), ("Personal info", {"fields": ("first_name", "last_name", "public_id", "is_phone_verified")}), ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}), ("Important dates", {"fields": ("last_login", "date_joined")}))
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("mobile", "password1", "password2")}),)
     readonly_fields = ("public_id",)
 

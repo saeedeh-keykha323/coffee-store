@@ -1,32 +1,79 @@
 import uuid
 from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.utils import timezone
 class UserManager(BaseUserManager):
-    use_in_migrations=True
-    def _create_user(self,mobile,password,**extra):
-        from .validators import normalize_iranian_mobile
-        user=self.model(mobile=normalize_iranian_mobile(mobile),**extra); user.set_password(password); user.save(using=self._db); return user
-    def create_user(self,mobile,password=None,**extra):
-        extra.setdefault('is_staff',False)
-        extra.setdefault('is_superuser',False)
-        extra.setdefault('is_active', bool(extra.get('is_phone_verified', False)))
-        return self._create_user(mobile,password,**extra)
-    def create_superuser(self,mobile,password,**extra):
-        extra.setdefault('is_staff',True)
-        extra.setdefault('is_superuser',True)
-        extra.setdefault('is_phone_verified',True)
-        extra.setdefault('is_active',True)
-        return self._create_user(mobile,password,**extra)
+    use_in_migrations = True
+
+    def _create_user(self, mobile=None, password=None, **extra_fields):
+        if mobile:
+            from .validators import normalize_iranian_mobile
+            mobile = normalize_iranian_mobile(mobile)
+        elif not extra_fields.get("is_staff"):
+            raise ValueError("A mobile number is required for customer accounts.")
+
+        user = self.model(mobile=mobile, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_user(self, mobile, password=None, **extra_fields):
+        if not mobile:
+            raise ValueError("Customer accounts must have a mobile number.")
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        extra_fields.setdefault("is_active", bool(extra_fields.get("is_phone_verified", False)))
+        return self._create_user(mobile, password, **extra_fields)
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        email = self.normalize_email(email or "").strip().lower()
+        if not email:
+            raise ValueError("A superuser must have an email address.")
+        if self.filter(email__iexact=email, is_staff=True).exists():
+            raise ValueError("A staff account with this email address already exists.")
+
+        # Administrative accounts deliberately do not have a mobile number.
+        extra_fields.pop("mobile", None)
+        extra_fields["email"] = email
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        extra_fields.setdefault("is_active", True)
+
+        if not extra_fields["is_staff"] or not extra_fields["is_superuser"]:
+            raise ValueError("A superuser must have is_staff=True and is_superuser=True.")
+
+        return self._create_user(None, password, **extra_fields)
+
+
 class User(AbstractUser):
-    username=None
-    public_id=models.UUIDField(default=uuid.uuid4,unique=True,editable=False,db_index=True)
-    mobile=models.CharField(max_length=16,unique=True)
-    email=models.EmailField(blank=True)
-    first_name=models.CharField(max_length=150,blank=True); last_name=models.CharField(max_length=150,blank=True)
-    is_phone_verified=models.BooleanField(default=False)
-    USERNAME_FIELD='mobile'; REQUIRED_FIELDS=[]; objects=UserManager()
-    def __str__(self): return self.mobile
+    username = None
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    mobile = models.CharField(max_length=16, unique=True, null=True, blank=True)
+    email = models.EmailField(blank=True)
+    first_name = models.CharField(max_length=150, blank=True)
+    last_name = models.CharField(max_length=150, blank=True)
+    is_phone_verified = models.BooleanField(default=False)
+
+    # Keep the customer's identifier unchanged. The admin login form and the
+    # overridden createsuperuser command use email for staff accounts.
+    USERNAME_FIELD = "mobile"
+    REQUIRED_FIELDS = []
+    objects = UserManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("email"),
+                condition=Q(is_staff=True) & ~Q(email=""),
+                name="unique_staff_email_ci",
+            ),
+        ]
+
+    def __str__(self):
+        return self.mobile or self.email or str(self.pk)
+
 class Address(models.Model):
     public_id=models.UUIDField(default=uuid.uuid4,unique=True,editable=False,db_index=True)
     user=models.ForeignKey(User,on_delete=models.CASCADE,related_name='addresses')
