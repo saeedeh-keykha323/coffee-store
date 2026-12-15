@@ -1,0 +1,6 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>{{ title }} — {{ order.order_number }}</h1>
+<p>Only use this workflow after independently confirming the external refund. Shipped orders are not eligible for automatic stock restoration.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit" class="default">Confirm manual cancellation</button></form>
+{% endblock %}

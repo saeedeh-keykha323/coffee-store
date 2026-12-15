@@ -1,0 +1,18 @@
+FROM python:3.13-slim AS builder
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev && rm -rf /var/lib/apt/lists/*
+COPY backend/requirements/ /tmp/requirements/
+RUN pip install --no-cache-dir --prefix=/install -r /tmp/requirements/production.txt
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DJANGO_SETTINGS_MODULE=config.settings.production
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 && rm -rf /var/lib/apt/lists/* && useradd --create-home --uid 10001 appuser
+COPY --from=builder /install /usr/local
+WORKDIR /app
+COPY backend/ /app/
+COPY docker/production/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh && mkdir -p /app/staticfiles /app/media /var/lib/celery && chown -R appuser:appuser /app /var/lib/celery
+USER appuser
+EXPOSE 8000
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["gunicorn","config.wsgi:application","--bind","0.0.0.0:8000","--workers","3","--timeout","60"]

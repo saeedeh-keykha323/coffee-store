@@ -1,0 +1,6 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>{{ title }} — {{ stock.variant }}</h1>
+<p>Physical: {{ stock.physical_quantity }} | Reserved: {{ stock.reserved_quantity }} | Available: {{ stock.available_quantity }}</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit" class="default">Save adjustment</button></form>
+{% endblock %}

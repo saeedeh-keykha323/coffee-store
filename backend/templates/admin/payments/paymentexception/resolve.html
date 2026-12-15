@@ -1,0 +1,7 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>{{ title }} — {{ exception.attempt.order.order_number }}</h1>
+<p>{{ exception.kind }}: {{ exception.description }}</p>
+<p>Only select fulfillment when the current inventory hold is complete. Refund resolution requires independently verified external refund evidence. Expired/cancelled orders are never reactivated.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit" class="default">Record resolution</button></form>
+{% endblock %}
