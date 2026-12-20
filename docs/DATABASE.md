@@ -1,8 +1,8 @@
-# Database Schema Inventory
+# ساختار پایگاه داده
 
-PostgreSQL is the authoritative data store. Internal primary keys are BIGINT. User and Address additionally have UUID public identifiers; no other entity receives an approved UUID public identifier.
+PostgreSQL محل ذخیره داده‌های مرجع است. کلیدهای داخلی BIGINT هستند. کاربر و نشانی شناسه عمومی UUID دارند.
 
-| App | Model | Key relationships | Integrity / lifecycle notes |
+| اپلیکیشن | مدل | روابط | قواعد و چرخه عمر |
 |---|---|---|---|
 | accounts | `User` | Custom `AbstractUser`; one-to-many addresses/orders | Unique normalized mobile; UUID `public_id`; phone verification and active flags |
 | accounts | `Address` | FK User (`CASCADE`) | UUID public identifier; partial unique constraint permits one default address per user |
@@ -28,20 +28,9 @@ PostgreSQL is the authoritative data store. Internal primary keys are BIGINT. Us
 | shipping | `Shipment` | One-to-one Order (`PROTECT`) | Carrier/tracking and shipment/delivery timestamps |
 | shipping | `StoreContactSettings` | Standalone contact settings | Admin-managed store contact information |
 
-## Migration graph
 
-Current migration files are present in each of the seven apps. The graph is designed around `accounts` as the custom user app, `catalog` as the product root, `orders` depending on accounts/catalog, and inventory/payments/shipping depending on orders where needed. The repository currently contains 29 migration files across the seven apps. Phase 2 added migrations `accounts.0003_otp_source_ip_index`, `accounts.0004_otp_lockout_window`, `accounts.0005_otp_created_at_default`, `inventory.0002_reservation_movement_constraints`, `inventory.0003_reservation_created_at_default`, `orders.0004_orderitem_quantity_range`, `orders.0005_order_idempotency_fingerprint`, `payments.0003_payment_attempt_status_history`, and `payments.0004_unique_gateway_reference`. Phase 3 added `catalog.0003_variant_price_rial_constraint`, `cart.0003_cart_price_snapshot_rial_constraint`, `orders.0006_money_rial_constraints`, `payments.0005_payment_amount_rial_constraint`, `shipping.0003_single_configured_shipping_fee`, and `shipping.0004_shipping_fee_rial_constraint`. The graph has not been checked by Django's migration loader or `makemigrations --check` because Django is not installed in the active environment.
+## Migration و تراکنش
 
-## Transaction boundaries
+هر اپلیکیشن migrationهای خود را دارد. برای بررسی تغییر مدل و برنامه اجرا از `makemigrations --check --dry-run` و `migrate --plan` استفاده کنید.
 
-- Checkout: order, order items, stock reservation and cart clearing are one atomic database operation.
-- Stock reservation/commit/release: row locks and atomic transactions; stock rows are locked in stable variant/stock order.
-- Payment result: Order is locked before PaymentAttempt; event and state changes are atomic.
-- Expiry: Order is locked before attempts; active attempts are converted to reconciliation and never treated as terminal failure.
-- Manual payment resolution: Order, PaymentAttempt, then exception are locked in that order.
-
-## Known schema verification work
-
-- Execute `python manage.py makemigrations --check --dry-run` and `python manage.py migrate --plan` with Django installed.
-- Execute PostgreSQL constraint and concurrent-transaction tests; SQLite cannot prove row-level lock behavior.
-- Execute the newly added Rial-multiple-of-ten constraints and the single-configured-shipping-fee migration on a clean PostgreSQL database; migrations deliberately fail if legacy data violates the policy and never round existing values.
+ثبت سفارش، رزرو و پاک‌سازی سبد در تراکنش انجام می‌شوند. در پرداخت ابتدا سفارش و سپس تلاش پرداخت قفل می‌شود. نتیجه نامشخص به بررسی مجدد می‌رود و موجب آزادسازی خودکار موجودی نمی‌شود. جزئیات جریان‌ها در [معماری](ARCHITECTURE.md) آمده است. قفل‌گذاری به PostgreSQL نیاز دارد.
