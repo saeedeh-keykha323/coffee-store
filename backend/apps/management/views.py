@@ -68,11 +68,32 @@ class StaffView(viewsets.GenericViewSet):
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, CreateModelMixin, UpdateModelMixin
 class Editable(ListModelMixin, RetrieveModelMixin, CreateModelMixin, UpdateModelMixin, StaffView):
     pass
-class Categories(Editable):
+from django.db.models.deletion import ProtectedError, RestrictedError
+from django.db import IntegrityError
+
+class SafeDelete:
+    def destroy(self, request, *args, **kwargs):
+        # Preserve protected sales and inventory history.
+        try:
+            with transaction.atomic():
+                obj = self.get_object()
+                obj = type(obj).objects.select_for_update().get(pk=obj.pk)
+                if isinstance(obj, ProductVariant):
+                    stock = Stock.objects.select_for_update().filter(variant=obj).first()
+                    if stock and (stock.physical_quantity or stock.reserved_quantity):
+                        return Response({'error': {'code': 'stock_remaining', 'message': 'ابتدا موجودی فیزیکی و رزروشده را بررسی کنید.'}}, status=400)
+                    if stock:
+                        stock.delete()
+                obj.delete()
+        except (ProtectedError, RestrictedError, IntegrityError):
+            return Response({'error': {'code': 'protected', 'message': 'این مورد سابقه یا وابستگی دارد و حذف دائمی ممکن نیست. می‌توانید آن را غیرفعال کنید.'}}, status=409)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+class Categories(SafeDelete, Editable):
     queryset = Category.objects.all().order_by('name')
     serializer_class = CategoryData
     search_fields = ['name','slug']
-class Products(Editable):
+class Products(SafeDelete, Editable):
     queryset = Product.objects.all().order_by('-created_at')
     serializer_class = ProductData
     search_fields = ['name','slug','origin']
@@ -80,7 +101,7 @@ class Products(Editable):
         qs = super().get_queryset()
         category = self.request.query_params.get('category')
         return qs.filter(category_id=category) if category else qs
-class Variants(Editable):
+class Variants(SafeDelete, Editable):
     queryset = ProductVariant.objects.all().order_by('pk')
     serializer_class = VariantData
     search_fields = ['sku','title','product__name']
