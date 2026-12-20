@@ -5,7 +5,7 @@ export const authApi = {
     await prepareCsrf();
     return api.post('auth/login/', data);
   },
-  register: async (data: { mobile: string; password: string }) => {
+  register: async (data: { mobile: string; password: string; first_name?: string; last_name?: string }) => {
     await prepareCsrf();
     return api.post('auth/register/', data);
   },

@@ -43,7 +43,7 @@ export function useLoad<T>(url: string) {
 export function ProductImageView({ src, alt, className = '' }: { src?: string; alt: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  if (!src || failed) return <span role="img" aria-label={alt} className="text-5xl">☕</span>;
+  if (!src || failed) return <span role="img" aria-label={alt} className="product-fallback"><svg viewBox="0 0 80 80" width="64" height="64" aria-hidden="true"><path d="M15 29h42l-4 25q-2 8-17 8t-17-8z" fill="none" stroke="currentColor" strokeWidth="3"/><path d="M57 33q17-3 15 9t-17 9M10 66h54M27 22q-6-6 0-12m13 12q-6-6 0-12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg></span>;
   return <img className={className} src={src} alt={alt} onError={() => setFailed(true)} />;
 }
 

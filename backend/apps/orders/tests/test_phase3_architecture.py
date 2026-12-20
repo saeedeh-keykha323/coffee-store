@@ -29,7 +29,9 @@ class DomainURLCompositionTests(SimpleTestCase):
         for path, expected_class in cases.items():
             with self.subTest(path=path):
                 match = resolve(path)
-                self.assertEqual(match.func.view_class.__name__, expected_class)
+                view_class = getattr(match.func, "view_class", None) or getattr(match.func, "cls", None)
+                self.assertIsNotNone(view_class)
+                self.assertEqual(view_class.__name__, expected_class)
 
 
 class CartServicePackageTests(SimpleTestCase):

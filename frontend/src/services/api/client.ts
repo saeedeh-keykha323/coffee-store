@@ -95,6 +95,10 @@ api.interceptors.response.use(
       original &&
       !original._retry &&
       !logoutInProgress &&
+      !String(original.url || '').includes('auth/login') &&
+      !String(original.url || '').includes('auth/register') &&
+      !String(original.url || '').includes('auth/otp/') &&
+      !String(original.url || '').includes('auth/password-recovery') &&
       !String(original.url || '').includes('auth/refresh') &&
       !String(original.url || '').includes('auth/logout')
     ) {

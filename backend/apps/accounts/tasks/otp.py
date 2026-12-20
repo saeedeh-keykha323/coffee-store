@@ -1,15 +1,13 @@
 import secrets
 from datetime import timedelta
-
 from celery import shared_task
 from django.db import transaction, models
 from django.utils import timezone
-
 from apps.accounts.models import OTPChallenge
 from apps.accounts.services.otp import _digest, sms_adapter
 
 
-@shared_task(bind=True, max_retries=5, default_retry_delay=30)
+@shared_task(name='apps.accounts.tasks.send_otp_sms', bind=True, max_retries=5, default_retry_delay=30)
 def send_otp_sms(self, challenge_id):
     """Generate and deliver an OTP without putting plaintext in Redis or logs.
 
@@ -36,22 +34,3 @@ def send_otp_sms(self, challenge_id):
         raise self.retry(exc=exc)
 
 
-@shared_task
-def cleanup_expired_auth_artifacts():
-    """Purge expired temporary grants and OTP records after audit retention."""
-    from apps.accounts.models import RecoveryGrant
-
-    now = timezone.now()
-    otp_cutoff = now - timedelta(days=365)
-    grant_cutoff = now - timedelta(days=30)
-    challenges_deleted, _ = OTPChallenge.objects.filter(
-        created_at__lt=otp_cutoff,
-    ).filter(
-        models.Q(consumed_at__lt=otp_cutoff) | models.Q(expires_at__lt=otp_cutoff)
-    ).delete()
-    grants_deleted, _ = RecoveryGrant.objects.filter(
-        created_at__lt=grant_cutoff,
-    ).filter(
-        models.Q(consumed_at__lt=grant_cutoff) | models.Q(expires_at__lt=grant_cutoff)
-    ).delete()
-    return {"otp_challenges_deleted": challenges_deleted, "recovery_grants_deleted": grants_deleted}

@@ -4,6 +4,8 @@ from apps.accounts.models import User, Address
 from apps.accounts.validators import normalize_iranian_mobile
 from common.domain_rules import normalize_digits
 class RegisterSerializer(serializers.Serializer):
+    first_name=serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name=serializers.CharField(max_length=150, required=False, allow_blank=True)
     mobile=serializers.CharField(); password=serializers.CharField(write_only=True, trim_whitespace=False)
     def validate_mobile(self,value):
         try: value=normalize_iranian_mobile(value)

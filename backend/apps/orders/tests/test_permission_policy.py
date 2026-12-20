@@ -13,7 +13,7 @@ from common.health import HealthView
 class PermissionPolicyTests(SimpleTestCase):
     def test_global_default_is_authenticated(self):
         from rest_framework.settings import api_settings
-        self.assertEqual(api_settings.DEFAULT_PERMISSION_CLASSES, (IsAuthenticated,))
+        self.assertEqual(list(api_settings.DEFAULT_PERMISSION_CLASSES), [IsAuthenticated])
 
     def test_public_endpoints_explicitly_opt_out_of_customer_authentication(self):
         public_views = [

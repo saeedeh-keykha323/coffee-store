@@ -45,7 +45,15 @@ STATIC_ROOT=BASE_DIR/'staticfiles'; MEDIA_URL='/media/'; MEDIA_ROOT=BASE_DIR/'me
 DEFAULT_AUTO_FIELD='django.db.models.BigAutoField'
 REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES':['apps.accounts.authentication.CookieOrHeaderJWTAuthentication'],'DEFAULT_PERMISSION_CLASSES':['rest_framework.permissions.IsAuthenticated'],'NUM_PROXIES':0,'DEFAULT_SCHEMA_CLASS':'drf_spectacular.openapi.AutoSchema','EXCEPTION_HANDLER':'common.exceptions.handlers.api_exception_handler','DEFAULT_PAGINATION_CLASS':'common.pagination.StorePagination','PAGE_SIZE':20,'DEFAULT_THROTTLE_CLASSES':['rest_framework.throttling.AnonRateThrottle','rest_framework.throttling.UserRateThrottle','rest_framework.throttling.ScopedRateThrottle'],'DEFAULT_THROTTLE_RATES':{'anon':'100/hour','user':'1000/hour','login':'5/minute','register':'10/hour','otp_verify':'10/minute','password_recovery':'10/hour','payment_initiate':'10/minute','payment_callback':'120/minute','refresh':'30/minute'}}
 SIMPLE_JWT={'ACCESS_TOKEN_LIFETIME':timedelta(minutes=15),'REFRESH_TOKEN_LIFETIME':timedelta(days=7),'ROTATE_REFRESH_TOKENS':True,'BLACKLIST_AFTER_ROTATION':True,'AUTH_HEADER_TYPES':('Bearer',),'USER_ID_FIELD':'public_id','USER_ID_CLAIM':'user_id'}
-SPECTACULAR_SETTINGS={'TITLE':'Coffee Store API','DESCRIPTION':'Persian coffee store API','VERSION':'1.0.0'}
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Coffee Store API',
+    'DESCRIPTION': 'Persian coffee store API',
+    'VERSION': '1.0.0',
+    'POSTPROCESSING_HOOKS': [
+        'drf_spectacular.hooks.postprocess_schema_enums',
+        'common.openapi_tags.group_operations',
+    ],
+}
 CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_TASK_ACKS_LATE = True
@@ -81,3 +89,20 @@ SMS_ADAPTER_CLASS=os.getenv('SMS_ADAPTER_CLASS','')
 PAYMENT_GATEWAY_ADAPTER_CLASS=os.getenv('PAYMENT_GATEWAY_ADAPTER_CLASS','')
 FRONTEND_BASE_URL=os.getenv('FRONTEND_BASE_URL','http://localhost:5173')
 TRUSTED_PROXY_IPS = [value.strip() for value in os.getenv('TRUSTED_PROXY_IPS', '127.0.0.1/32,::1/128').split(',') if value.strip()]
+
+# Domain-specific Celery queues. The default queue remains enabled for
+# previously published messages and any future unrouted tasks.
+from kombu import Queue
+CELERY_TASK_QUEUES = (
+    Queue("celery"),
+    Queue("auth.otp"),
+    Queue("auth.maintenance"),
+    Queue("inventory.reservations"),
+    Queue("payments.reconciliation"),
+)
+CELERY_TASK_ROUTES = {
+    "apps.accounts.tasks.send_otp_sms": {"queue": "auth.otp"},
+    "apps.accounts.tasks.cleanup_expired_auth_artifacts": {"queue": "auth.maintenance"},
+    "apps.inventory.tasks.release_expired_safe_reservations": {"queue": "inventory.reservations"},
+    "apps.payments.tasks.reconcile_unknown_payments": {"queue": "payments.reconciliation"},
+}

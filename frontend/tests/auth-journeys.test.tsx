@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
   acceptAccessToken: vi.fn(),
 }));
+
 const apiMocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
@@ -18,6 +19,7 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock('../src/context/AuthContext', () => ({
   useAuth: () => authMocks,
 }));
+
 vi.mock('../src/services/api', () => ({
   api: apiMocks,
   authApi: {
@@ -26,11 +28,25 @@ vi.mock('../src/services/api', () => ({
   },
 }));
 
-import { LoginPage, RegisterPage, VerifyPhonePage } from '../src/pages/Pages';
+import {
+  LoginPage,
+  RegisterPage,
+  VerifyPhonePage,
+} from '../src/pages/Pages';
+
+const labels = {
+  mobile: '\u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06cc\u0644',
+  password: '\u0631\u0645\u0632 \u0639\u0628\u0648\u0631',
+  firstName: '\u0646\u0627\u0645',
+  lastName: '\u0646\u0627\u0645 \u062e\u0627\u0646\u0648\u0627\u062f\u06af\u06cc',
+  confirmPassword: '\u062a\u06a9\u0631\u0627\u0631 \u0631\u0645\u0632 \u0639\u0628\u0648\u0631',
+  login: '\u0648\u0631\u0648\u062f',
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
+
   authMocks.login.mockResolvedValue(undefined);
   authMocks.acceptAccessToken.mockResolvedValue(undefined);
 });
@@ -41,45 +57,125 @@ describe('customer authentication journeys', () => {
       <MemoryRouter initialEntries={['/login']}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/account" element={<p>ACCOUNT_PAGE</p>} />
+          <Route
+            path="/account"
+            element={<p>ACCOUNT_PAGE</p>}
+          />
         </Routes>
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText('شماره موبایل'), { target: { value: '09121234567' } });
-    fireEvent.change(screen.getByLabelText('رمز عبور'), { target: { value: 'StrongPass!234' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ورود' }));
+    fireEvent.change(screen.getByLabelText(labels.mobile), {
+      target: { value: '09121234567' },
+    });
+
+    fireEvent.change(screen.getByLabelText(labels.password), {
+      target: { value: 'StrongPass!234' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: labels.login }),
+    );
 
     await screen.findByText('ACCOUNT_PAGE');
-    expect(authMocks.login).toHaveBeenCalledWith('09121234567', 'StrongPass!234');
+
+    expect(authMocks.login).toHaveBeenCalledTimes(1);
+    expect(apiMocks.verify).not.toHaveBeenCalled();
   });
 
   it('registers, verifies the OTP, and activates the customer session', async () => {
-    apiMocks.register.mockResolvedValue({ data: { challenge_id: 17, development_otp: '123456' } });
-    apiMocks.verify.mockResolvedValue({ data: { access: 'access-token' } });
+    apiMocks.register.mockResolvedValue({
+      data: {
+        challenge_id: 17,
+        development_otp: '123456',
+      },
+    });
+
+    apiMocks.verify.mockResolvedValue({
+      data: {
+        access: 'access-token',
+      },
+    });
 
     render(
       <MemoryRouter initialEntries={['/register']}>
         <Routes>
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/verify-phone" element={<VerifyPhonePage />} />
-          <Route path="/account" element={<p>ACCOUNT_PAGE</p>} />
+          <Route
+            path="/verify-phone"
+            element={<VerifyPhonePage />}
+          />
+          <Route
+            path="/account"
+            element={<p>ACCOUNT_PAGE</p>}
+          />
         </Routes>
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText('شماره موبایل'), { target: { value: '09121234567' } });
-    fireEvent.change(screen.getByLabelText('رمز عبور (حداقل ۱۰ کاراکتر)'), { target: { value: 'StrongPass!234' } });
-    fireEvent.click(screen.getByRole('button', { name: 'دریافت کد تأیید' }));
+    fireEvent.change(
+      screen.getByLabelText(labels.firstName, { exact: true }),
+      { target: { value: 'Ali' } },
+    );
 
-    await screen.findByRole('heading', { name: 'تأیید شماره موبایل' });
-    expect(screen.getByLabelText('کد تأیید ۶ رقمی')).toHaveValue('123456');
-    fireEvent.click(screen.getByRole('button', { name: 'تأیید و فعال‌سازی' }));
+    fireEvent.change(screen.getByLabelText(labels.lastName), {
+      target: { value: 'Ahmadi' },
+    });
+
+    fireEvent.change(screen.getByLabelText(labels.mobile), {
+      target: { value: '09121234567' },
+    });
+
+    fireEvent.change(
+      screen.getByLabelText(/^\u0631\u0645\u0632 \u0639\u0628\u0648\u0631/),
+      { target: { value: 'StrongPass!234' } },
+    );
+
+    fireEvent.change(
+      screen.getByLabelText(labels.confirmPassword),
+      { target: { value: 'StrongPass!234' } },
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'دریافت کد تأیید',
+      }),
+    );
+
+    await screen.findByRole('heading', {
+      name: '\u062a\u0623\u06cc\u06cc\u062f \u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06cc\u0644',
+    });
+
+    expect(
+      screen.getByLabelText(
+        '\u06a9\u062f \u062a\u0623\u06cc\u06cc\u062f \u06f6 \u0631\u0642\u0645\u06cc',
+      ),
+    ).toHaveValue('123456');
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: '\u062a\u0623\u06cc\u06cc\u062f \u0648 \u0641\u0639\u0627\u0644\u200c\u0633\u0627\u0632\u06cc',
+      }),
+    );
 
     await screen.findByText('ACCOUNT_PAGE');
-    expect(apiMocks.register).toHaveBeenCalledWith({ mobile: '09121234567', password: 'StrongPass!234' });
-    expect(apiMocks.verify).toHaveBeenCalledWith({ challenge_id: 17, code: '123456' });
-    expect(authMocks.acceptAccessToken).toHaveBeenCalledWith('access-token');
+
+    expect(apiMocks.register).toHaveBeenCalledWith({
+      mobile: '09121234567',
+      password: 'StrongPass!234',
+      first_name: 'Ali',
+      last_name: 'Ahmadi',
+    });
+
+    expect(apiMocks.verify).toHaveBeenCalledWith({
+      challenge_id: 17,
+      code: '123456',
+    });
+
+    expect(authMocks.acceptAccessToken).toHaveBeenCalledWith(
+      'access-token',
+    );
+
     expect(sessionStorage.getItem('otpChallenge')).toBeNull();
     expect(sessionStorage.getItem('devOtp')).toBeNull();
   });

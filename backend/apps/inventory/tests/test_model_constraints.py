@@ -14,7 +14,7 @@ class InventoryDatabaseConstraintTests(TestCase):
         category = Category.objects.create(name="Coffee", slug="coffee")
         product = Product.objects.create(category=category, name="Coffee", slug="coffee", product_type="coffee", description="Test")
         self.variant = ProductVariant.objects.create(product=product, sku="COF-1", title="250g", price_rial=10_000)
-        self.stock = Stock.objects.create(variant=self.variant, physical_quantity=5, reserved_quantity=0)
+        self.stock, _ = Stock.objects.update_or_create(variant=self.variant, defaults={'physical_quantity': 5, 'reserved_quantity': 0})
         self.order = Order.objects.create(
             user=self.user, subtotal_rial=10_000, shipping_rial=0, total_rial=10_000,
             address_snapshot={}, idempotency_key="inventory-test", payment_deadline=timezone.now(),

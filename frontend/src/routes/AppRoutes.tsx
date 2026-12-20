@@ -1,3 +1,4 @@
+import { StaffLogin, ManagementLayout, Overview, ManagementSection } from '../pages/manage/Management';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { ProtectedRoute } from '../components/ProtectedRoute';
@@ -13,6 +14,8 @@ import { PaymentResultPage, ContactPage, DevelopmentPaymentPage } from '../pages
 
 export function AppRoutes() {
   return <BrowserRouter><Routes>
+    <Route path="manage/login" element={<StaffLogin/>}/>
+    <Route path="manage" element={<ManagementLayout/>}><Route index element={<Overview/>}/><Route path=":section" element={<ManagementSection/>}/></Route>
     <Route element={<Layout />}>
       <Route index element={<HomePage />} />
       <Route path="products" element={<ProductsPage />} />

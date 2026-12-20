@@ -10,7 +10,7 @@ from apps.payments.services.state import transition_payment_attempt
 from common.domain_rules import can_release_inventory
 
 
-@shared_task(bind=True, max_retries=5, default_retry_delay=60)
+@shared_task(name='apps.inventory.tasks.release_expired_safe_reservations', bind=True, max_retries=5, default_retry_delay=60)
 def release_expired_safe_reservations(self):
     """Expire overdue orders only after both timers and payment safety checks.
 
@@ -117,3 +117,5 @@ def release_expired_safe_reservations(self):
         'expired_orders': expired,
         'reservations_held_for_reconciliation': held,
     }
+
+

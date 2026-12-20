@@ -29,3 +29,4 @@ backups/
 *.db
 *.dump
 coverage/
+*.tsbuildinfo

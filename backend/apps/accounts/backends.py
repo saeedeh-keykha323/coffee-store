@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
+from .validators import normalize_iranian_mobile
 
 
 class StoreAuthenticationBackend(ModelBackend):
@@ -18,7 +19,15 @@ class StoreAuthenticationBackend(ModelBackend):
                 email__iexact=email.strip(), is_staff=True,
             ).first()
         elif mobile is not None:
-            user = user_model._default_manager.filter(mobile=mobile).first()
+            try:
+                normalized_mobile = normalize_iranian_mobile(mobile)
+            except ValueError:
+                user_model().set_password(password)
+                return None
+
+            user = user_model._default_manager.filter(
+                mobile=normalized_mobile
+            ).first()
         elif username is not None:
             # Django's admin AuthenticationForm submits the USERNAME_FIELD
             # under the conventional "username" form key. Its visible label

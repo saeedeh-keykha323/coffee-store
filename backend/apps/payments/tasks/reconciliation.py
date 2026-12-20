@@ -1,19 +1,15 @@
 from datetime import timedelta
 import logging
-
 from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
-
 from apps.payments.models import PaymentAttempt, PaymentException
 from apps.payments.services.gateway import lookup_payment
 from apps.payments.services.payments import apply_verified_result
 from common.domain_rules import PAYMENT_RECONCILIATION_DELAYS_MINUTES
 
-logger = logging.getLogger(__name__)
 
-
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(name='apps.payments.tasks.reconcile_unknown_payments', bind=True, max_retries=3, default_retry_delay=60)
 def reconcile_unknown_payments(self):
     now = timezone.now()
     due_ids = list(PaymentAttempt.objects.filter(
@@ -90,3 +86,5 @@ def reconcile_unknown_payments(self):
             locked.save(update_fields=['next_reconciliation_at'])
         processed += 1
     return processed
+
+

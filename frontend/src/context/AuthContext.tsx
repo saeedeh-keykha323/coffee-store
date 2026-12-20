@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../services/api';
+import { manage } from '../services/api/manage';
 import { refreshAccessToken, setAccessToken, setAuthExpiredHandler } from '../services/api/client';
 
-type User = { id: string; mobile: string; first_name: string; last_name: string; is_phone_verified: boolean };
+type User = { id: string; mobile: string; first_name: string; last_name: string; is_phone_verified: boolean; email?: string; is_staff: boolean; is_superuser: boolean; date_joined: string };
 type AuthValue = {
   user: User | null;
   loading: boolean;
   login: (mobile: string, password: string) => Promise<void>;
+  staffLogin: (email: string, password: string) => Promise<void>;
   acceptAccessToken: (token: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -60,6 +62,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (operation === authOperation.current) setUser(me.data);
   };
 
+  const staffLogin = async (email: string, password: string) => {
+    const operation = ++authOperation.current;
+    const response = await manage.staffLogin(email, password);
+    if (operation !== authOperation.current) return;
+    setAccessToken(response.data.access);
+    const me = await authApi.me();
+    if (operation === authOperation.current) setUser(me.data);
+  };
+
   const acceptAccessToken = async (token: string) => {
     const operation = ++authOperation.current;
     setAccessToken(token);
@@ -81,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const value = useMemo(
-    () => ({ user, loading, login, acceptAccessToken, logout, refresh }),
+    () => ({ user, loading, login, staffLogin, acceptAccessToken, logout, refresh }),
     [user, loading],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

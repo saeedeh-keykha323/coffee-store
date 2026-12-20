@@ -3,7 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const apiMocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('../src/services/api', () => ({ api: apiMocks, authApi: {} }));
+vi.mock('../src/services/api/client', () => ({
+  api: apiMocks,
+}));
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({}) }));
 
 import { CheckoutPage, OrderDetailPage, PaymentResultPage } from '../src/pages/Pages';
@@ -91,7 +93,9 @@ describe('checkout journey', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'تلاش مجدد برای پرداخت' }));
-    await screen.findByText(/نتیجه پرداخت نامشخص است/);
+    await screen.findByText(
+      'نتیجه پرداخت نامشخص است و در حال بررسی خواهد بود.'
+    );
     expect(apiMocks.post).toHaveBeenCalledWith(
       'payments/initiate/',
       { order_number: 'CF-ABC123' },

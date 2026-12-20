@@ -1,4 +1,4 @@
-from datetime import timedelta
+﻿from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -10,8 +10,8 @@ from apps.accounts.tasks import send_otp_sms
 
 
 class OTPDeliveryWindowTests(TestCase):
-    @patch("apps.accounts.tasks.sms_adapter")
-    @patch("apps.accounts.tasks.secrets.randbelow", return_value=123456)
+    @patch("apps.accounts.tasks.otp.sms_adapter")
+    @patch("apps.accounts.tasks.otp.secrets.randbelow", return_value=123456)
     def test_code_gets_full_two_minute_lifetime_when_worker_delivers(self, _randbelow, adapter_factory):
         now = timezone.now()
         challenge = OTPChallenge.objects.create(
@@ -28,3 +28,4 @@ class OTPDeliveryWindowTests(TestCase):
         challenge.refresh_from_db()
         self.assertGreaterEqual(challenge.expires_at, timezone.now() + timedelta(minutes=1, seconds=59))
         adapter_factory.return_value.send.assert_called_once_with(challenge.mobile, "123456")
+

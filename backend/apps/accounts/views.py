@@ -55,17 +55,63 @@ class RegisterView(APIView):
         except OTPUnavailable as exc: return Response({'error':{'code':'otp_unavailable','message':str(exc)}},status=503)
         try:
             with transaction.atomic():
-                user=User.objects.filter(mobile=mobile,is_phone_verified=False).first()
+                user = User.objects.select_for_update().filter(
+                    mobile=mobile,
+                    is_phone_verified=False,
+                ).first()
+                created = False
+
                 if user is None:
-                    user=User.objects.create_user(mobile=mobile,password=password,is_active=False)
+                    try:
+                        # A savepoint lets a concurrent registration win the
+                        # unique-mobile insert without aborting this transaction.
+                        with transaction.atomic():
+                            user = User.objects.create_user(
+                                mobile=mobile,
+                                password=password,
+                                is_active=False,
+                            )
+                            created = True
+                    except IntegrityError:
+                        user = User.objects.select_for_update().filter(
+                            mobile=mobile,
+                            is_phone_verified=False,
+                        ).first()
+                        if user is None:
+                            raise
+
+                # The newest registration request owns the pending
+                # credential. The OTP is issued in the same transaction,
+                # so an older challenge cannot activate a stale password.
+                if not created:
+                    user.set_password(password)
+                    user.save(update_fields=["password"])
+
+                for field in ('first_name', 'last_name'):
+                    if field in serializer.validated_data:
+                        setattr(user, field, serializer.validated_data[field])
+                user.save(update_fields=['first_name', 'last_name'])
+
+                challenge = issue_otp(
+                    mobile,
+                    OTPChallenge.Purpose.REGISTRATION,
+                    _source_ip(request),
+                )
         except IntegrityError:
-            # A concurrent registration may have inserted this mobile after
-            # serializer validation. Re-read the winning pending account.
-            user=User.objects.filter(mobile=mobile,is_phone_verified=False).first()
-            if user is None:
-                return Response({'error':{'code':'mobile_already_registered','message':'این شماره قبلاً ثبت شده است.'}},status=400)
-        try: challenge=issue_otp(mobile,OTPChallenge.Purpose.REGISTRATION,_source_ip(request))
-        except OTPUnavailable as exc: return Response({'error':{'code':'otp_unavailable','message':str(exc)}},status=503)
+            return Response(
+                {
+                    "error": {
+                        "code": "mobile_already_registered",
+                        "message": "این شماره قبلاً ثبت شده است.",
+                    }
+                },
+                status=400,
+            )
+        except OTPUnavailable as exc:
+            return Response(
+                {"error": {"code": "otp_unavailable", "message": str(exc)}},
+                status=503,
+            )
         payload={'message':'کد تأیید ارسال شد.','challenge_id':challenge.pk}
         if settings.DEBUG and hasattr(challenge,'_debug_code'): payload['development_otp']=challenge._debug_code
         return Response(payload,status=202)
@@ -127,7 +173,7 @@ class LoginView(APIView):
         try: mobile=normalize_iranian_mobile(serializer.validated_data['mobile'])
         except ValueError: return Response({'error':{'code':'invalid_credentials','message':'شماره یا رمز عبور نادرست است.'}},status=400)
         user=authenticate(request,mobile=mobile,password=serializer.validated_data['password'])
-        if not user or not user.is_active or not user.is_phone_verified: return Response({'error':{'code':'invalid_credentials','message':'شماره یا رمز عبور نادرست است.'}},status=400)
+        if not user or not user.is_active or (not user.is_phone_verified and not user.is_staff): return Response({'error':{'code':'invalid_credentials','message':'شماره یا رمز عبور نادرست است.'}},status=400)
         refresh=RefreshToken.for_user(user); response=Response({'access':str(refresh.access_token)}); _set_refresh_cookie(response,refresh); return response
 class CSRFTokenView(APIView):
     authentication_classes = []
@@ -148,7 +194,7 @@ class RefreshView(APIView):
                 # SIMPLE_JWT deliberately places the approved public UUID in the claim.
                 # Resolve it through public_id, never through the BIGINT primary key.
                 user=User.objects.select_for_update().get(public_id=old['user_id'])
-                if not user.is_active or not user.is_phone_verified:
+                if not user.is_active or (not user.is_phone_verified and not user.is_staff):
                     raise User.DoesNotExist
                 old.check_blacklist()
                 new=RefreshToken.for_user(user)
@@ -225,20 +271,66 @@ class PasswordRecoveryCompleteView(APIView):
         serializer.is_valid(raise_exception=True)
         raw=serializer.validated_data['recovery_token']
         digest=hmac.new(settings.SECRET_KEY.encode('utf-8'), raw.encode('utf-8'), hashlib.sha256).hexdigest()
+        candidate_user_id = RecoveryGrant.objects.filter(
+            token_hash=digest,
+            consumed_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).values_list("user_id", flat=True).first()
+        if candidate_user_id is None:
+            return Response(
+                {"error": {"code": "invalid_token", "message": "درخواست معتبر نیست."}},
+                status=400,
+            )
+
         with transaction.atomic():
-            grant=RecoveryGrant.objects.select_for_update().select_related('user').filter(token_hash=digest,consumed_at__isnull=True,expires_at__gt=timezone.now()).first()
-            if not grant: return Response({'error':{'code':'invalid_token','message':'درخواست معتبر نیست.'}},status=400)
-            password=serializer.validated_data['password']
-            try: validate_password(password,grant.user)
-            except ValidationError as exc: return Response({'error':{'code':'invalid_password','message':exc.messages}},status=400)
-            grant.user.set_password(password); grant.user.save(update_fields=['password'])
-            from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
-            for token in OutstandingToken.objects.filter(user=grant.user): BlacklistedToken.objects.get_or_create(token=token)
-            grant.consumed_at=timezone.now(); grant.save(update_fields=['consumed_at'])
+            # Lock the user before locking any grant. This serializes separate
+            # valid grants for the same account and avoids lock-order deadlocks.
+            user = User.objects.select_for_update().filter(pk=candidate_user_id).first()
+            if user is None:
+                return Response(
+                    {"error": {"code": "invalid_token", "message": "درخواست معتبر نیست."}},
+                    status=400,
+                )
+
+            grant = RecoveryGrant.objects.select_for_update().filter(
+                token_hash=digest,
+                user=user,
+                consumed_at__isnull=True,
+                expires_at__gt=timezone.now(),
+            ).first()
+            if grant is None:
+                return Response(
+                    {"error": {"code": "invalid_token", "message": "درخواست معتبر نیست."}},
+                    status=400,
+                )
+
+            password = serializer.validated_data["password"]
+            try:
+                validate_password(password, user)
+            except ValidationError as exc:
+                return Response(
+                    {"error": {"code": "invalid_password", "message": exc.messages}},
+                    status=400,
+                )
+
+            user.set_password(password)
+            user.save(update_fields=["password"])
+
+            from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+            for token in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=token)
+
+            # A successful password reset invalidates every outstanding grant
+            # for this user, not only the grant presented in this request.
+            RecoveryGrant.objects.filter(
+                user=user,
+                consumed_at__isnull=True,
+            ).update(consumed_at=timezone.now())
         return Response({'message':'رمز عبور تغییر کرد.'})
 class MeView(APIView):
     permission_classes=[IsAuthenticated]
-    def get(self,request): return Response({'id':str(request.user.public_id),'mobile':request.user.mobile,'first_name':request.user.first_name,'last_name':request.user.last_name,'email':request.user.email,'is_phone_verified':request.user.is_phone_verified})
+    def get(self,request): return Response({'id':str(request.user.public_id),'mobile':request.user.mobile,'first_name':request.user.first_name,'last_name':request.user.last_name,'email':request.user.email,'is_phone_verified':request.user.is_phone_verified,'is_staff':request.user.is_staff,'is_superuser':request.user.is_superuser,'date_joined':request.user.date_joined})
     def patch(self,request):
         serializer=ProfileSerializer(data=request.data,partial=True)
         serializer.is_valid(raise_exception=True)
@@ -278,3 +370,60 @@ class AddressViewSet(viewsets.ModelViewSet):
             pk=instance.pk, user=self.request.user,
         )
         locked_address.delete()
+
+@method_decorator(csrf_protect, name='dispatch')
+class StaffLoginView(APIView):
+    authentication_classes=[]
+    permission_classes=[AllowAny]
+    throttle_scope='login'
+    def post(self, request):
+        from rest_framework import serializers
+        class Input(serializers.Serializer):
+            email=serializers.EmailField()
+            password=serializers.CharField(trim_whitespace=False,write_only=True)
+        s=Input(data=request.data); s.is_valid(raise_exception=True)
+        user=authenticate(request,email=s.validated_data['email'],password=s.validated_data['password'])
+        if not user or not user.is_active or not user.is_staff:
+            return Response({'error':{'code':'invalid_credentials','message':'اطلاعات ورود مدیر معتبر نیست.'}},status=400)
+        refresh=RefreshToken.for_user(user)
+        response=Response({'access':str(refresh.access_token)}); _set_refresh_cookie(response,refresh); return response
+
+class AccountSummaryView(APIView):
+    permission_classes=[IsAuthenticated]
+    def get(self,request):
+        from apps.orders.models import Order
+        from apps.orders.serializers import OrderSerializer
+        from apps.accounts.serializers import AddressSerializer
+        user=request.user
+        orders=Order.objects.filter(user=user)
+        address=user.addresses.filter(is_default=True).first()
+        return Response({'total_orders':orders.count(),
+            'active_orders':orders.filter(status__in=['pending_payment','processing','shipped']).count(),
+            'recent_orders':OrderSerializer(orders.prefetch_related('items')[:5],many=True).data,
+            'default_address':AddressSerializer(address).data if address else None,
+            'profile_complete':bool(user.first_name and user.last_name and user.email)})
+
+class ChangePasswordView(APIView):
+    permission_classes=[IsAuthenticated]
+    def post(self,request):
+        from rest_framework import serializers
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+        class Input(serializers.Serializer):
+            current=serializers.CharField(write_only=True,trim_whitespace=False)
+            password=serializers.CharField(write_only=True,trim_whitespace=False)
+            confirmation=serializers.CharField(write_only=True,trim_whitespace=False)
+        s=Input(data=request.data); s.is_valid(raise_exception=True)
+        user=request.user
+        if not user.check_password(s.validated_data['current']):
+            return Response({'error':{'code':'invalid_password','message':'رمز فعلی نادرست است.'}},status=400)
+        if s.validated_data['password'] != s.validated_data['confirmation']:
+            raise serializers.ValidationError('تکرار رمز عبور مطابقت ندارد.')
+        try: validate_password(s.validated_data['password'],user)
+        except DjangoValidationError as exc: raise serializers.ValidationError({'password':exc.messages})
+        with transaction.atomic():
+            user.set_password(s.validated_data['password']); user.save(update_fields=['password'])
+            for token in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=token)
+        return Response({'message':'رمز عبور تغییر کرد. دوباره وارد شوید.'})

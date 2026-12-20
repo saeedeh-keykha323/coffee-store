@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/health/", HealthView.as_view(), name="health"),
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.accounts.urls")),
+    path("api/v1/manage/", include("apps.management.urls")),
     path("api/v1/", include("apps.catalog.urls")),
     path("api/v1/", include("apps.cart.urls")),
     path("api/v1/", include("apps.inventory.urls")),

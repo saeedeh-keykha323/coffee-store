@@ -34,6 +34,10 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         if self.request.query_params.get('featured') == 'true':
             queryset = queryset.filter(is_featured=True)
 
+        for field in ('origin', 'roast_level', 'processing_method'):
+            value = self.request.query_params.get(field)
+            if value:
+                queryset = queryset.filter(**{field: value})
         minimum = self.request.query_params.get('min_price')
         maximum = self.request.query_params.get('max_price')
         try:
