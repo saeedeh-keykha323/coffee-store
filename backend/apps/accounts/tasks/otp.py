@@ -1,13 +1,20 @@
 import secrets
 from datetime import timedelta
+
 from celery import shared_task
-from django.db import transaction, models
+from django.db import models, transaction
 from django.utils import timezone
+
 from apps.accounts.models import OTPChallenge
 from apps.accounts.services.otp import _digest, sms_adapter
 
 
-@shared_task(name='apps.accounts.tasks.send_otp_sms', bind=True, max_retries=5, default_retry_delay=30)
+@shared_task(
+    name="apps.accounts.tasks.send_otp_sms",
+    bind=True,
+    max_retries=5,
+    default_retry_delay=30,
+)
 def send_otp_sms(self, challenge_id):
     """Generate and deliver an OTP without putting plaintext in Redis or logs.
 
@@ -17,7 +24,9 @@ def send_otp_sms(self, challenge_id):
     """
     try:
         with transaction.atomic():
-            challenge = OTPChallenge.objects.select_for_update().filter(pk=challenge_id).first()
+            challenge = (
+                OTPChallenge.objects.select_for_update().filter(pk=challenge_id).first()
+            )
             if not challenge or not challenge.is_valid:
                 return
             code = f"{secrets.randbelow(1_000_000):06d}"
@@ -28,9 +37,8 @@ def send_otp_sms(self, challenge_id):
     except Exception as exc:
         if self.request.retries >= self.max_retries:
             OTPChallenge.objects.filter(
-                pk=challenge_id, consumed_at__isnull=True,
+                pk=challenge_id,
+                consumed_at__isnull=True,
             ).update(consumed_at=timezone.now())
             raise
         raise self.retry(exc=exc)
-
-

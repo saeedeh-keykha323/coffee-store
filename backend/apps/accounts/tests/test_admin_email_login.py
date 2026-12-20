@@ -7,7 +7,6 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
-
 User = get_user_model()
 
 
@@ -31,10 +30,11 @@ class AdminEmailLoginTests(TestCase):
         self.assertTrue(self.admin.is_staff)
         self.assertTrue(self.admin.is_superuser)
 
-
     def test_createsuperuser_command_asks_for_email_not_mobile(self):
         output = StringIO()
-        with patch.dict(os.environ, {"DJANGO_SUPERUSER_PASSWORD": "CommandPassword!123"}):
+        with patch.dict(
+            os.environ, {"DJANGO_SUPERUSER_PASSWORD": "CommandPassword!123"}
+        ):
             call_command(
                 "createsuperuser",
                 email="second-admin@coffee.test",
@@ -49,7 +49,11 @@ class AdminEmailLoginTests(TestCase):
     def test_staff_can_log_in_to_admin_with_email(self):
         response = self.client.post(
             reverse("admin:login"),
-            {"username": "admin@coffee.test", "password": "StrongPassword!123", "next": reverse("admin:index")},
+            {
+                "username": "admin@coffee.test",
+                "password": "StrongPassword!123",
+                "next": reverse("admin:index"),
+            },
         )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.url.endswith(reverse("admin:index")))
@@ -63,7 +67,11 @@ class AdminEmailLoginTests(TestCase):
     def test_staff_email_login_is_case_insensitive(self):
         response = self.client.post(
             reverse("admin:login"),
-            {"username": "ADMIN@COFFEE.TEST", "password": "StrongPassword!123", "next": reverse("admin:index")},
+            {
+                "username": "ADMIN@COFFEE.TEST",
+                "password": "StrongPassword!123",
+                "next": reverse("admin:index"),
+            },
         )
         self.assertEqual(response.status_code, 302)
 
@@ -72,7 +80,11 @@ class AdminEmailLoginTests(TestCase):
         self.customer.save(update_fields=["email"])
         response = self.client.post(
             reverse("admin:login"),
-            {"username": "customer@coffee.test", "password": "StrongPassword!123", "next": reverse("admin:index")},
+            {
+                "username": "customer@coffee.test",
+                "password": "StrongPassword!123",
+                "next": reverse("admin:index"),
+            },
         )
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("_auth_user_id", self.client.session)
@@ -82,7 +94,9 @@ class AdminEmailLoginTests(TestCase):
         self.assertEqual(user, self.customer)
 
     def test_superuser_requires_email(self):
-        with self.assertRaisesMessage(ValueError, "A superuser must have an email address."):
+        with self.assertRaisesMessage(
+            ValueError, "A superuser must have an email address."
+        ):
             User.objects.create_superuser(email="", password="StrongPassword!123")
 
     def test_staff_email_is_unique_case_insensitively(self):

@@ -5,7 +5,10 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 
-@override_settings(DEBUG=False, REST_FRAMEWORK={"DEFAULT_THROTTLE_CLASSES": [], "DEFAULT_THROTTLE_RATES": {}})
+@override_settings(
+    DEBUG=False,
+    REST_FRAMEWORK={"DEFAULT_THROTTLE_CLASSES": [], "DEFAULT_THROTTLE_RATES": {}},
+)
 class PaymentCallbackSecurityTests(SimpleTestCase):
     def test_callback_authentication_precedes_gateway_reference_lookup(self):
         adapter = Mock()

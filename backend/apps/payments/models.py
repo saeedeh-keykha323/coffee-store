@@ -6,19 +6,19 @@ from django.db.models.lookups import Exact
 
 class PaymentAttempt(models.Model):
     class Status(models.TextChoices):
-        CREATED = 'created', 'Created'
-        INITIATION_PENDING = 'initiation_pending', 'Initiation Pending'
-        AWAITING = 'awaiting_customer', 'Awaiting Customer'
-        VERIFYING = 'verification_pending', 'Verification Pending'
-        SUCCEEDED = 'succeeded', 'Succeeded'
-        FAILED = 'failed', 'Failed'
-        EXPIRED = 'expired', 'Expired'
-        RECONCILE = 'reconciliation_required', 'Reconciliation Required'
+        CREATED = "created", "Created"
+        INITIATION_PENDING = "initiation_pending", "Initiation Pending"
+        AWAITING = "awaiting_customer", "Awaiting Customer"
+        VERIFYING = "verification_pending", "Verification Pending"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+        EXPIRED = "expired", "Expired"
+        RECONCILE = "reconciliation_required", "Reconciliation Required"
 
     order = models.ForeignKey(
-        'orders.Order',
+        "orders.Order",
         on_delete=models.PROTECT,
-        related_name='payment_attempts',
+        related_name="payment_attempts",
     )
     attempt_number = models.PositiveSmallIntegerField()
     amount_rial = models.PositiveBigIntegerField()
@@ -40,24 +40,24 @@ class PaymentAttempt(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=['order', 'attempt_number'],
-                name='unique_order_payment_attempt',
+                fields=["order", "attempt_number"],
+                name="unique_order_payment_attempt",
             ),
             models.UniqueConstraint(
-                fields=['gateway_reference'],
-                condition=~Q(gateway_reference=''),
-                name='unique_payment_gateway_reference',
+                fields=["gateway_reference"],
+                condition=~Q(gateway_reference=""),
+                name="unique_payment_gateway_reference",
             ),
             models.CheckConstraint(
                 condition=Q(attempt_number__gte=1, attempt_number__lte=3),
-                name='payment_attempt_number_1_3',
+                name="payment_attempt_number_1_3",
             ),
             models.CheckConstraint(
                 condition=Exact(
-                    Mod(F('amount_rial'), Value(10)),
+                    Mod(F("amount_rial"), Value(10)),
                     Value(0),
                 ),
-                name='payment_amount_rial_valid',
+                name="payment_amount_rial_valid",
             ),
         ]
 
@@ -66,7 +66,7 @@ class PaymentEvent(models.Model):
     attempt = models.ForeignKey(
         PaymentAttempt,
         on_delete=models.PROTECT,
-        related_name='events',
+        related_name="events",
     )
     event_key = models.CharField(max_length=160, unique=True)
     event_type = models.CharField(max_length=60)
@@ -78,14 +78,14 @@ class PaymentException(models.Model):
     attempt = models.OneToOneField(
         PaymentAttempt,
         on_delete=models.PROTECT,
-        related_name='operational_exception',
+        related_name="operational_exception",
     )
     kind = models.CharField(max_length=40)
     description = models.TextField()
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolution = models.TextField(blank=True)
     resolved_by = models.ForeignKey(
-        'accounts.User',
+        "accounts.User",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
@@ -97,17 +97,17 @@ class PaymentAttemptStatusHistory(models.Model):
     attempt = models.ForeignKey(
         PaymentAttempt,
         on_delete=models.PROTECT,
-        related_name='status_history',
+        related_name="status_history",
     )
     previous_status = models.CharField(max_length=32, blank=True)
     new_status = models.CharField(max_length=32)
     reason = models.CharField(max_length=255)
     actor = models.ForeignKey(
-        'accounts.User',
+        "accounts.User",
         null=True,
         on_delete=models.PROTECT,
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['created_at', 'pk']
+        ordering = ["created_at", "pk"]

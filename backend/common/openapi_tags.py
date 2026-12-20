@@ -1,13 +1,30 @@
 """Group API documentation by domain without changing endpoint URLs."""
 
 TAG_ORDER = (
-    "Health", "Authentication", "Account", "Addresses",
-    "Categories", "Products", "Cart", "Orders", "Checkout",
-    "Payments", "Store", "Management - Overview", "Management - Categories",
-    "Management - Products", "Management - Variants", "Management - Images",
-    "Management - Inventory", "Management - Orders", "Management - Customers",
-    "Management - Payments", "Management - Staff", "Management - Settings",
-    "Schema", "Other",
+    "Health",
+    "Authentication",
+    "Account",
+    "Addresses",
+    "Categories",
+    "Products",
+    "Cart",
+    "Orders",
+    "Checkout",
+    "Payments",
+    "Store",
+    "Management - Overview",
+    "Management - Categories",
+    "Management - Products",
+    "Management - Variants",
+    "Management - Images",
+    "Management - Inventory",
+    "Management - Orders",
+    "Management - Customers",
+    "Management - Payments",
+    "Management - Staff",
+    "Management - Settings",
+    "Schema",
+    "Other",
 )
 
 MANAGEMENT_TAGS = {
@@ -58,7 +75,16 @@ def group_operations(result, generator, request, public):
     for path, path_item in result.get("paths", {}).items():
         tag = tag_for_path(path)
         for method, operation in path_item.items():
-            if method.lower() in {"get", "post", "put", "patch", "delete", "head", "options", "trace"} and isinstance(operation, dict):
+            if method.lower() in {
+                "get",
+                "post",
+                "put",
+                "patch",
+                "delete",
+                "head",
+                "options",
+                "trace",
+            } and isinstance(operation, dict):
                 operation["tags"] = [tag]
                 used.add(tag)
     result["tags"] = [{"name": tag} for tag in TAG_ORDER if tag in used]

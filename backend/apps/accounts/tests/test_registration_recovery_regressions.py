@@ -30,7 +30,9 @@ class PendingRegistrationCredentialTests(TestCase):
         # The OTP resend cooldown is 60 seconds. Advance only the OTP service
         # clock to model the victim retrying after that cooldown.
         next_issuance_time = timezone.now() + timedelta(seconds=61)
-        with patch("apps.accounts.services.otp.timezone.now", return_value=next_issuance_time):
+        with patch(
+            "apps.accounts.services.otp.timezone.now", return_value=next_issuance_time
+        ):
             registration = self.client.post(
                 "/api/v1/auth/register/",
                 {"mobile": "09121234567", "password": "VictimPassword!123"},

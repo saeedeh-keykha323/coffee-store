@@ -14,13 +14,19 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--email", dest="email")
-        parser.add_argument("--noinput", "--no-input", action="store_false", dest="interactive")
+        parser.add_argument(
+            "--noinput", "--no-input", action="store_false", dest="interactive"
+        )
         parser.add_argument("--database", default=DEFAULT_DB_ALIAS)
         parser.set_defaults(interactive=True)
 
     def handle(self, *args, **options):
         user_model = get_user_model()
-        email = (options.get("email") or os.environ.get("DJANGO_SUPERUSER_EMAIL") or "").strip().lower()
+        email = (
+            (options.get("email") or os.environ.get("DJANGO_SUPERUSER_EMAIL") or "")
+            .strip()
+            .lower()
+        )
         interactive = options["interactive"]
 
         if not email and interactive:

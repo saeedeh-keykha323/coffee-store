@@ -1,5 +1,6 @@
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+
 from apps.shipping.models import StoreContactSettings
 
 
@@ -14,7 +15,9 @@ class StoreContactSingletonTests(TestCase):
         settings = StoreContactSettings.objects.create(phone="+989123456789")
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
-                StoreContactSettings.objects.filter(pk=settings.pk).update(singleton_key=2)
+                StoreContactSettings.objects.filter(pk=settings.pk).update(
+                    singleton_key=2
+                )
 
     def test_existing_record_can_be_updated(self):
         settings = StoreContactSettings.objects.create(phone="+989123456789")
@@ -26,6 +29,7 @@ class StoreContactSingletonTests(TestCase):
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+
 from django.db import close_old_connections, connections
 from django.test import TransactionTestCase
 
@@ -42,19 +46,22 @@ class StoreContactSingletonConcurrencyTests(TransactionTestCase):
                 barrier.wait(timeout=10)
                 try:
                     StoreContactSettings.objects.create(phone=phone)
-                    return 'created'
+                    return "created"
                 except IntegrityError:
-                    return 'conflict'
+                    return "conflict"
             finally:
                 connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            outcomes = [future.result(timeout=20) for future in (
-                executor.submit(create, '+989123456701'),
-                executor.submit(create, '+989123456702'),
-            )]
+            outcomes = [
+                future.result(timeout=20)
+                for future in (
+                    executor.submit(create, "+989123456701"),
+                    executor.submit(create, "+989123456702"),
+                )
+            ]
 
-        self.assertCountEqual(outcomes, ['created', 'conflict'])
+        self.assertCountEqual(outcomes, ["created", "conflict"])
         self.assertEqual(StoreContactSettings.objects.count(), 1)
 
 
@@ -76,10 +83,15 @@ class ShippingConfigurationSingletonConcurrencyTests(TransactionTestCase):
                 connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            ids = [future.result(timeout=20) for future in (
-                executor.submit(configure, 20000),
-                executor.submit(configure, 30000),
-            )]
+            ids = [
+                future.result(timeout=20)
+                for future in (
+                    executor.submit(configure, 20000),
+                    executor.submit(configure, 30000),
+                )
+            ]
 
         self.assertEqual(ids[0], ids[1])
-        self.assertEqual(ShippingConfiguration.objects.filter(is_configured=True).count(), 1)
+        self.assertEqual(
+            ShippingConfiguration.objects.filter(is_configured=True).count(), 1
+        )

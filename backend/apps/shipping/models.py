@@ -24,7 +24,9 @@ class ShippingConfiguration(models.Model):
 
 
 class Shipment(models.Model):
-    order = models.OneToOneField("orders.Order", on_delete=models.PROTECT, related_name="shipment")
+    order = models.OneToOneField(
+        "orders.Order", on_delete=models.PROTECT, related_name="shipment"
+    )
     carrier_name = models.CharField(max_length=100, blank=True)
     tracking_code = models.CharField(max_length=120, blank=True)
     shipped_at = models.DateTimeField(null=True, blank=True)
@@ -33,7 +35,9 @@ class Shipment(models.Model):
 
 
 class StoreContactSettings(models.Model):
-    singleton_key = models.PositiveSmallIntegerField(default=1, unique=True, editable=False)
+    singleton_key = models.PositiveSmallIntegerField(
+        default=1, unique=True, editable=False
+    )
     phone = models.CharField(max_length=32, blank=True)
     email = models.EmailField(blank=True)
     address = models.TextField(blank=True)
@@ -41,7 +45,12 @@ class StoreContactSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(singleton_key=1), name="store_contact_singleton_key_one")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(singleton_key=1),
+                name="store_contact_singleton_key_one",
+            )
+        ]
 
     def __str__(self):
         return "Store contact settings"

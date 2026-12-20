@@ -9,7 +9,9 @@ from apps.orders.views import CheckoutView
 
 class CheckoutAPIViewContractTests(TestCase):
     def test_api_passes_the_validated_cart_fingerprint_to_checkout_service(self):
-        user = User.objects.create_user(mobile="+989121234567", password="SafePassword!123", is_phone_verified=True)
+        user = User.objects.create_user(
+            mobile="+989121234567", password="SafePassword!123", is_phone_verified=True
+        )
         address = Address.objects.create(
             user=user,
             recipient_name="Test Customer",
@@ -34,7 +36,10 @@ class CheckoutAPIViewContractTests(TestCase):
         )
         force_authenticate(request, user=user)
 
-        with patch("apps.orders.views.create_order") as create_order, patch("apps.orders.views.OrderSerializer") as serializer:
+        with (
+            patch("apps.orders.views.create_order") as create_order,
+            patch("apps.orders.views.OrderSerializer") as serializer,
+        ):
             serializer.return_value.data = {"order_number": "CF-TEST"}
             response = CheckoutView.as_view()(request)
 

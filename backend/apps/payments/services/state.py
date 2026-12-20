@@ -46,16 +46,25 @@ PAYMENT_TRANSITIONS = {
 
 @transaction.atomic
 def transition_payment_attempt(
-    *, attempt, new_status, reason, actor=None, allow_terminal_override=False,
+    *,
+    attempt,
+    new_status,
+    reason,
+    actor=None,
+    allow_terminal_override=False,
 ):
     if not reason or not reason.strip():
-        raise InvalidPaymentTransition('A payment transition reason is required.')
+        raise InvalidPaymentTransition("A payment transition reason is required.")
 
     # Keep the global lock order consistent with callbacks and reservation
     # expiry: Order -> PaymentAttempt -> audit row.
-    order_id = PaymentAttempt.objects.values_list('order_id', flat=True).get(pk=attempt.pk)
+    order_id = PaymentAttempt.objects.values_list("order_id", flat=True).get(
+        pk=attempt.pk
+    )
     order = Order.objects.select_for_update().get(pk=order_id)
-    locked = PaymentAttempt.objects.select_for_update().get(pk=attempt.pk, order_id=order.pk)
+    locked = PaymentAttempt.objects.select_for_update().get(
+        pk=attempt.pk, order_id=order.pk
+    )
     previous = locked.status
     if previous == new_status:
         return locked
@@ -67,10 +76,12 @@ def transition_payment_attempt(
         and new_status == PaymentAttempt.Status.SUCCEEDED
     )
     if not allowed and not terminal_override:
-        raise InvalidPaymentTransition(f'Payment transition {previous} -> {new_status} is not allowed.')
+        raise InvalidPaymentTransition(
+            f"Payment transition {previous} -> {new_status} is not allowed."
+        )
 
     locked.status = new_status
-    locked.save(update_fields=['status'])
+    locked.save(update_fields=["status"])
     PaymentAttemptStatusHistory.objects.create(
         attempt=locked,
         previous_status=previous,

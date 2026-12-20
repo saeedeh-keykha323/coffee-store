@@ -2,21 +2,21 @@ from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
 from apps.accounts.views import (
-    AddressViewSet,
     AccountSummaryView,
+    AddressViewSet,
     ChangePasswordView,
     CSRFTokenView,
     LoginView,
-    StaffLoginView,
     LogoutView,
     MeView,
-    OTPVerifyView,
     OTPResendView,
+    OTPVerifyView,
     PasswordRecoveryCompleteView,
     PasswordRecoveryStartView,
     PasswordRecoveryVerifyView,
     RefreshView,
     RegisterView,
+    StaffLoginView,
 )
 
 router = SimpleRouter()
@@ -31,9 +31,21 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/otp/verify/", OTPVerifyView.as_view(), name="auth-otp-verify"),
     path("auth/otp/resend/", OTPResendView.as_view(), name="auth-otp-resend"),
-    path("auth/password-recovery/", PasswordRecoveryStartView.as_view(), name="password-recovery-start"),
-    path("auth/password-recovery/verify/", PasswordRecoveryVerifyView.as_view(), name="password-recovery-verify"),
-    path("auth/password-recovery/complete/", PasswordRecoveryCompleteView.as_view(), name="password-recovery-complete"),
+    path(
+        "auth/password-recovery/",
+        PasswordRecoveryStartView.as_view(),
+        name="password-recovery-start",
+    ),
+    path(
+        "auth/password-recovery/verify/",
+        PasswordRecoveryVerifyView.as_view(),
+        name="password-recovery-verify",
+    ),
+    path(
+        "auth/password-recovery/complete/",
+        PasswordRecoveryCompleteView.as_view(),
+        name="password-recovery-complete",
+    ),
     path("auth/me/", MeView.as_view(), name="auth-me"),
     path("account/summary/", AccountSummaryView.as_view()),
     path("account/password/", ChangePasswordView.as_view()),

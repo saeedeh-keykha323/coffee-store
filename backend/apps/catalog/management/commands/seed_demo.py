@@ -7,14 +7,14 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.accounts.models import User, Address
+from apps.accounts.models import Address, User
+from apps.cart.models import Cart, CartItem
 from apps.catalog.models import (
     Category,
     Product,
-    ProductVariant,
     ProductImage,
+    ProductVariant,
 )
-from apps.cart.models import Cart, CartItem
 from apps.inventory.models import Stock
 from apps.inventory.services.stock import adjust_stock
 from apps.orders.models import Order
@@ -22,8 +22,7 @@ from apps.orders.services.checkout import create_order
 from apps.orders.services.lifecycle import transition_order
 from apps.payments.models import PaymentAttempt
 from apps.payments.services.payments import apply_verified_result
-from apps.shipping.models import ShippingConfiguration, Shipment
-
+from apps.shipping.models import Shipment, ShippingConfiguration
 
 # ============================================================
 # DEMO CUSTOMER PASSWORD
@@ -188,22 +187,16 @@ CUSTOMERS = [
 # ASSETS
 # ============================================================
 
-ASSETS = (
-    Path(__file__).resolve().parents[2]
-    / "demo_assets"
-)
+ASSETS = Path(__file__).resolve().parents[2] / "demo_assets"
 
 
 # ============================================================
 # MANAGEMENT COMMAND
 # ============================================================
 
-class Command(BaseCommand):
 
-    help = (
-        "Seed a disposable local demo store; "
-        "never use on production."
-    )
+class Command(BaseCommand):
+    help = "Seed a disposable local demo store; never use on production."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -213,7 +206,6 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-
         # ----------------------------------------------------
         # ENVIRONMENT VALIDATION
         # ----------------------------------------------------
@@ -232,9 +224,7 @@ class Command(BaseCommand):
             image_path = ASSETS / f"{code}.webp"
 
             if not image_path.is_file():
-                raise CommandError(
-                    f"Missing image: {code}.webp"
-                )
+                raise CommandError(f"Missing image: {code}.webp")
 
         # ----------------------------------------------------
         # CREATE CATEGORIES
@@ -243,19 +233,11 @@ class Command(BaseCommand):
         cats = []
 
         for slug, name in CATEGORIES:
-
-            cat = Category.objects.filter(
-                slug=slug
-            ).first()
+            cat = Category.objects.filter(slug=slug).first()
 
             if cat is None:
-
-                if Category.objects.filter(
-                    name=name
-                ).exists():
-                    raise CommandError(
-                        f"Category name collision: {name}"
-                    )
+                if Category.objects.filter(name=name).exists():
+                    raise CommandError(f"Category name collision: {name}")
 
                 cat = Category.objects.create(
                     slug=slug,
@@ -263,9 +245,7 @@ class Command(BaseCommand):
                 )
 
             if cat.name != name:
-                raise CommandError(
-                    f"Category slug collision: {slug}"
-                )
+                raise CommandError(f"Category slug collision: {slug}")
 
             cats.append(cat)
 
@@ -285,22 +265,19 @@ class Command(BaseCommand):
             notes,
             price,
         ) in PRODUCTS:
-
             product, created = Product.objects.get_or_create(
                 slug=f"demo-{code}",
                 defaults={
                     "category": cats[index],
                     "name": name,
                     "product_type": Product.ProductType.COFFEE,
-                    "description": (
-                        f"{name} با رست {roast} "
-                        f"و یادداشت طعمی {notes}."
-                    ),
+                    "description": (f"{name} با رست {roast} و یادداشت طعمی {notes}."),
                     "origin": origin,
                     "roast_level": roast,
                     "species": species,
                     "tasting_notes": notes,
-                    "is_featured": code in {
+                    "is_featured": code
+                    in {
                         "colombia",
                         "brazil",
                         "espresso-classic",
@@ -309,22 +286,14 @@ class Command(BaseCommand):
                 },
             )
 
-            if (
-                product.name != name
-                or product.category_id != cats[index].pk
-            ):
-                raise CommandError(
-                    f"Product collision: demo-{code}"
-                )
+            if product.name != name or product.category_id != cats[index].pk:
+                raise CommandError(f"Product collision: demo-{code}")
 
             # ------------------------------------------------
             # PRODUCT IMAGE - WEBP
             # ------------------------------------------------
 
-            if not product.images.filter(
-                is_primary=True
-            ).exists():
-
+            if not product.images.filter(is_primary=True).exists():
                 image = ProductImage(
                     product=product,
                     alt_text=name,
@@ -350,38 +319,25 @@ class Command(BaseCommand):
                 (500, 2),
                 (1000, 4),
             ]:
-
                 sku = f"DEMO-{code.upper()}-{grams}"
 
-                variant, new = (
-                    ProductVariant.objects.get_or_create(
-                        sku=sku,
-                        defaults={
-                            "product": product,
-                            "title": f"{grams} گرم",
-                            "weight_grams": grams,
-                            "option_label": (
-                                "آسیاب‌شده"
-                                if index == 1
-                                else "دانه"
-                            ),
-                            "price_rial": (
-                                price * 10 * multiplier
-                            ),
-                            "is_active": True,
-                        },
-                    )
+                variant, new = ProductVariant.objects.get_or_create(
+                    sku=sku,
+                    defaults={
+                        "product": product,
+                        "title": f"{grams} گرم",
+                        "weight_grams": grams,
+                        "option_label": ("آسیاب‌شده" if index == 1 else "دانه"),
+                        "price_rial": (price * 10 * multiplier),
+                        "is_active": True,
+                    },
                 )
 
                 if variant.product_id != product.pk:
-                    raise CommandError(
-                        f"SKU collision: {sku}"
-                    )
+                    raise CommandError(f"SKU collision: {sku}")
 
                 # Stock may already be created by a signal.
-                stock, stock_new = Stock.objects.get_or_create(
-                    variant=variant
-                )
+                stock, stock_new = Stock.objects.get_or_create(variant=variant)
 
                 if new or stock_new:
                     adjust_stock(
@@ -396,10 +352,7 @@ class Command(BaseCommand):
         # SHIPPING CONFIGURATION
         # ----------------------------------------------------
 
-        if not ShippingConfiguration.objects.filter(
-            is_configured=True
-        ).exists():
-
+        if not ShippingConfiguration.objects.filter(is_configured=True).exists():
             ShippingConfiguration.objects.create(
                 fee_rial=500000,
                 is_configured=True,
@@ -410,30 +363,22 @@ class Command(BaseCommand):
         # ----------------------------------------------------
 
         for i, (first, last) in enumerate(CUSTOMERS, 1):
-
             mobile = f"+98900000000{i}"
             email = f"coffee-demo-{i}@example.invalid"
 
-            user = User.objects.filter(
-                mobile=mobile
-            ).first()
+            user = User.objects.filter(mobile=mobile).first()
 
             # Prevent modifying unrelated accounts.
             if user is not None and (
-                user.email != email
-                or user.is_staff
-                or user.is_superuser
+                user.email != email or user.is_staff or user.is_superuser
             ):
-                raise CommandError(
-                    f"Demo user collision: {i}"
-                )
+                raise CommandError(f"Demo user collision: {i}")
 
             # ------------------------------------------------
             # CREATE NEW CUSTOMER WITH PASSWORD
             # ------------------------------------------------
 
             if user is None:
-
                 user = User.objects.create_user(
                     mobile=mobile,
                     password=DEMO_PASSWORD,
@@ -445,9 +390,7 @@ class Command(BaseCommand):
                 )
 
                 self.stdout.write(
-                    self.style.SUCCESS(
-                        f"Created demo customer: {mobile}"
-                    )
+                    self.style.SUCCESS(f"Created demo customer: {mobile}")
                 )
 
             # ------------------------------------------------
@@ -455,17 +398,12 @@ class Command(BaseCommand):
             # ------------------------------------------------
 
             elif not user.has_usable_password():
-
                 user.set_password(DEMO_PASSWORD)
 
-                user.save(
-                    update_fields=["password"]
-                )
+                user.save(update_fields=["password"])
 
                 self.stdout.write(
-                    self.style.SUCCESS(
-                        f"Demo password configured: {mobile}"
-                    )
+                    self.style.SUCCESS(f"Demo password configured: {mobile}")
                 )
 
             # ------------------------------------------------
@@ -481,9 +419,7 @@ class Command(BaseCommand):
                     "province": "تهران",
                     "city": "تهران",
                     "postal_code": "1111111111",
-                    "full_address": (
-                        "نشانی آزمایشی - خیابان نمونه"
-                    ),
+                    "full_address": ("نشانی آزمایشی - خیابان نمونه"),
                     "building_number": "۱",
                     "unit": "۲",
                 },
@@ -493,9 +429,7 @@ class Command(BaseCommand):
             # CUSTOMER CART
             # ------------------------------------------------
 
-            cart, _ = Cart.objects.get_or_create(
-                user=user
-            )
+            cart, _ = Cart.objects.get_or_create(user=user)
 
             key = f"demo-order-v1-{i}"
 
@@ -510,11 +444,9 @@ class Command(BaseCommand):
                     idempotency_key=key,
                 ).exists()
             ):
-
                 if cart.items.exists():
                     raise CommandError(
-                        f"Demo cart {i} is not empty; "
-                        "refusing to overwrite it."
+                        f"Demo cart {i} is not empty; refusing to overwrite it."
                     )
 
                 variant = variants[(i - 1) * 3]
@@ -564,8 +496,7 @@ class Command(BaseCommand):
 
                 if order.status != Order.Status.PROCESSING:
                     raise CommandError(
-                        "Demo payment could not be committed; "
-                        "transaction rolled back."
+                        "Demo payment could not be committed; transaction rolled back."
                     )
 
                 # --------------------------------------------
@@ -573,7 +504,6 @@ class Command(BaseCommand):
                 # --------------------------------------------
 
                 if i >= 2:
-
                     Shipment.objects.create(
                         order=order,
                         carrier_name="ارسال آزمایشی",
@@ -591,7 +521,6 @@ class Command(BaseCommand):
                 # --------------------------------------------
 
                 if i == 3:
-
                     transition_order(
                         order=order,
                         new_status=Order.Status.DELIVERED,
@@ -603,7 +532,6 @@ class Command(BaseCommand):
             # ------------------------------------------------
 
             if i == 4 and not cart.items.exists():
-
                 variant = variants[0]
 
                 CartItem.objects.create(
@@ -619,25 +547,15 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                "\nDemo catalog, WebP images, stock, "
-                "customers and orders ready."
+                "\nDemo catalog, WebP images, stock, customers and orders ready."
             )
         )
 
         self.stdout.write(
-            self.style.SUCCESS(
-                "\nDemo customer password: "
-                f"{DEMO_PASSWORD}"
-            )
+            self.style.SUCCESS(f"\nDemo customer password: {DEMO_PASSWORD}")
         )
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                "\nDemo customers:"
-            )
-        )
+        self.stdout.write(self.style.SUCCESS("\nDemo customers:"))
 
         for i in range(1, 5):
-            self.stdout.write(
-                f"  +98900000000{i}"
-            )
+            self.stdout.write(f"  +98900000000{i}")

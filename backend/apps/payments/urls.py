@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.urls import path
+
 from apps.payments.views import PaymentCallbackView, PaymentInitiateView
 
 urlpatterns = [
@@ -9,4 +10,11 @@ urlpatterns = [
 
 if settings.DEBUG:
     from apps.payments.views import DevelopmentPaymentCompleteView
-    urlpatterns.append(path("payments/dev-complete/", DevelopmentPaymentCompleteView.as_view(), name="payment-dev-complete"))
+
+    urlpatterns.append(
+        path(
+            "payments/dev-complete/",
+            DevelopmentPaymentCompleteView.as_view(),
+            name="payment-dev-complete",
+        )
+    )

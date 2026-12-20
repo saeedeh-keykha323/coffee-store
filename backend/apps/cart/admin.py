@@ -1,4 +1,5 @@
 from django.contrib import admin
+
 from apps.cart.models import Cart, CartItem
 
 
@@ -20,8 +21,8 @@ class ItemInline(admin.TabularInline):
 
 @admin.register(Cart)
 class CartAdmin(admin.ModelAdmin):
-    list_display = ('user', 'updated_at')
-    search_fields = ('user__mobile',)
+    list_display = ("user", "updated_at")
+    search_fields = ("user__mobile",)
     readonly_fields = tuple(field.name for field in Cart._meta.fields)
     inlines = [ItemInline]
 

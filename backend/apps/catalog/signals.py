@@ -1,7 +1,9 @@
+import logging
+
 from django.db import transaction
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
-import logging
+
 from apps.catalog.models import ProductImage, ProductVariant
 
 logger = logging.getLogger(__name__)
@@ -11,19 +13,24 @@ logger = logging.getLogger(__name__)
 def create_variant_stock(sender, instance, created, **kwargs):
     if created:
         from apps.inventory.models import Stock
+
         Stock.objects.get_or_create(variant=instance)
 
 
 def _delete_if_unreferenced(storage, name):
     if not name:
         return
+
     def cleanup():
         if ProductImage.objects.filter(image=name).exists():
             return
         try:
             storage.delete(name)
         except Exception:
-            logger.warning("Failed to delete an unreferenced product image from storage.")
+            logger.warning(
+                "Failed to delete an unreferenced product image from storage."
+            )
+
     transaction.on_commit(cleanup)
 
 
@@ -36,7 +43,11 @@ def remember_replaced_product_image(sender, instance, **kwargs):
     current_file = instance.image
     current_name = getattr(current_file, "name", None)
     is_new_upload = bool(current_file) and not getattr(current_file, "_committed", True)
-    if previous and previous.image and (is_new_upload or previous.image.name != current_name):
+    if (
+        previous
+        and previous.image
+        and (is_new_upload or previous.image.name != current_name)
+    ):
         instance._previous_image_name = previous.image.name
         instance._previous_image_storage = previous.image.storage
 

@@ -2,10 +2,14 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 
-@override_settings(DEBUG=False, SMS_ADAPTER="disabled", REST_FRAMEWORK={
-    "DEFAULT_THROTTLE_CLASSES": [],
-    "DEFAULT_THROTTLE_RATES": {},
-})
+@override_settings(
+    DEBUG=False,
+    SMS_ADAPTER="disabled",
+    REST_FRAMEWORK={
+        "DEFAULT_THROTTLE_CLASSES": [],
+        "DEFAULT_THROTTLE_RATES": {},
+    },
+)
 class PublicAuthCSRFSecurityTests(TestCase):
     def setUp(self):
         self.client = APIClient(enforce_csrf_checks=True)
@@ -43,10 +47,13 @@ class LogoutCSRFSecurityTests(TestCase):
         from django.conf import settings
         from django.contrib.auth import get_user_model
         from rest_framework_simplejwt.tokens import RefreshToken
+
         self.client = APIClient(enforce_csrf_checks=True)
         self.user = get_user_model().objects.create_user(
-            mobile="+989121234567", password="StrongPassword!123",
-            is_active=True, is_phone_verified=True,
+            mobile="+989121234567",
+            password="StrongPassword!123",
+            is_active=True,
+            is_phone_verified=True,
         )
         self.refresh = RefreshToken.for_user(self.user)
         self.cookie_name = settings.REFRESH_COOKIE_NAME
@@ -55,7 +62,9 @@ class LogoutCSRFSecurityTests(TestCase):
         token_response = self.client.get("/api/v1/auth/csrf/")
         self.client.cookies[self.cookie_name] = str(self.refresh)
         response = self.client.post(
-            "/api/v1/auth/logout/", {}, format="json",
+            "/api/v1/auth/logout/",
+            {},
+            format="json",
             HTTP_X_CSRFTOKEN=token_response.data["csrfToken"],
         )
         self.assertEqual(response.status_code, 204)

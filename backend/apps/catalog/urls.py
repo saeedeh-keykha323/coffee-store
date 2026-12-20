@@ -1,4 +1,5 @@
 from rest_framework.routers import SimpleRouter
+
 from apps.catalog.views import CategoryViewSet, ProductViewSet
 
 router = SimpleRouter()
