@@ -1,0 +1,47 @@
+name: Auto Create Pull Request
+
+on:
+  workflow_run:
+    workflows: ["Coffee Store CI"]
+    types: [completed]
+    branches: [develop]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: auto-pr-develop-main
+  cancel-in-progress: false
+
+jobs:
+  create-pr:
+    name: Create PR to main
+    runs-on: ubuntu-latest
+
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+
+    steps:
+      - name: Create or reuse pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          existing_pr=$(gh pr list \
+            --base main \
+            --head develop \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$existing_pr" ]; then
+            echo "Pull request #$existing_pr already exists."
+          else
+            gh pr create \
+              --base main \
+              --head develop \
+              --title "Merge develop into main" \
+              --body "Automatically created after successful CI."
+          fi
