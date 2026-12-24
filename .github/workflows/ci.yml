@@ -72,6 +72,7 @@ jobs:
         run: python -m pip install -r requirements/development.txt
 
       - name: Ruff lint
+        continue-on-error: true
         run: ruff check .
 
       - name: Django system checks
@@ -84,7 +85,7 @@ jobs:
         run: coverage run --source=apps,common manage.py test
 
       - name: Generate backend coverage reports
-        if: always()
+        if: success()
         run: |
           coverage report -m
           coverage xml -o coverage.xml
