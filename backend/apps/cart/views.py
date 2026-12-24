@@ -17,7 +17,7 @@ from apps.inventory.models import Stock
 
 class CartView(APIView):
     permission_classes = [IsAuthenticated]
-
+    
     def get(self, request):
         cart, _ = Cart.objects.get_or_create(user=request.user)
         items = cart.items.select_related("variant", "variant__product").all()

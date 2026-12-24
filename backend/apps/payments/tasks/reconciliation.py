@@ -10,6 +10,8 @@ from apps.payments.services.gateway import lookup_payment
 from apps.payments.services.payments import apply_verified_result
 from common.domain_rules import PAYMENT_RECONCILIATION_DELAYS_MINUTES
 
+logger = logging.getLogger(__name__)
+
 
 @shared_task(
     name="apps.payments.tasks.reconcile_unknown_payments",
